@@ -1,0 +1,53 @@
+name: security-checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  iac-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Checkov
+        run: pip install checkov==3.4.14
+      - name: Scan Terraform
+        run: checkov -d . --framework terraform --compact
+
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install detect-secrets
+        run: pip install detect-secrets==1.5.0
+      - name: Scan for secrets
+        run: |
+          detect-secrets scan > report.json
+          if grep -q '"hashed_secret"' report.json; then
+            echo "Найдены секреты, слияние запрещено:"
+            grep -E '"(type|filename|line_number)"' report.json
+            exit 1
+          fi
+          echo "Секреты не найдены"
+
+  dependency-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install pip-audit
+        run: pip install pip-audit==2.10.1
+      - name: Scan dependencies
+        run: pip-audit -r requirements.txt
